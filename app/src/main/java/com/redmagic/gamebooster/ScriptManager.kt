@@ -46,9 +46,9 @@ class ScriptManager(private val context: Context) {
         if (!scriptFile.exists()) {
             return CommandResult(-1, "", "Script no encontrado: $scriptName")
         }
+        val scriptContent = scriptFile.readText()
         val escapedArgs = args.joinToString(" ") { "'${it.replace("'", "'\\''")}'" }
-        val fullCommand = "sh '${scriptFile.absolutePath}' $escapedArgs".trim()
-        return runShellCommand(fullCommand)
+        return runShellCommand("sh -s -- $escapedArgs <<'EOF_SCRIPT'\n$scriptContent\nEOF_SCRIPT")
     }
 
     suspend fun runShellCommand(command: String): CommandResult = withContext(Dispatchers.IO) {
