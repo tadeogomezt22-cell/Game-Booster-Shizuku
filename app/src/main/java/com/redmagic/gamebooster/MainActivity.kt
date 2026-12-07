@@ -1,9 +1,12 @@
+
 package com.redmagic.gamebooster
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import rikka.shizuku.Shizuku
 
 private val Bg = Color(0xFF101014)
 private val Card = Color(0xFF1C1C24)
@@ -37,6 +41,29 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var scripts: ScriptManager
     private lateinit var scanner: GameScannerRepository
+
+    companion object {
+        private const val SHIZUKU_PERMISSION_CODE = 1001
+    }
+
+    private fun hasShizukuPermission(): Boolean {
+        return Shizuku.pingBinder() &&
+            Shizuku.checkSelfPermission() ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestShizukuPermission() {
+        if (!Shizuku.pingBinder()) {
+            return
+        }
+
+        if (
+            Shizuku.checkSelfPermission() !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Shizuku.requestPermission(SHIZUKU_PERMISSION_CODE)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,21 +79,41 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun GameBoosterApp() {
 
-        var games by remember { mutableStateOf(emptyList<GameInfo>()) }
-        var selected by remember { mutableStateOf<GameInfo?>(null) }
-        var status by remember { mutableStateOf("") }
-        var output by remember { mutableStateOf("") }
+        var games by remember {
+            mutableStateOf(emptyList<GameInfo>())
+        }
 
-        var tab by remember { mutableIntStateOf(0) }
+        var selected by remember {
+            mutableStateOf<GameInfo?>(null)
+        }
 
-        var width by remember { mutableStateOf("1080") }
-        var height by remember { mutableStateOf("2400") }
+        var status by remember {
+            mutableStateOf("")
+        }
+
+        var output by remember {
+            mutableStateOf("")
+        }
+
+        var tab by remember {
+            mutableIntStateOf(0)
+        }
+
+        var width by remember {
+            mutableStateOf("1080")
+        }
+
+        var height by remember {
+            mutableStateOf("2400")
+        }
 
         val overlayPermissionLauncher =
             rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
             ) {
-                status = if (Settings.canDrawOverlays(this@MainActivity)) {
+                status = if (
+                    Settings.canDrawOverlays(this@MainActivity)
+                ) {
                     "Permiso de superposición concedido."
                 } else {
                     "El permiso de superposición sigue desactivado."
@@ -91,6 +138,7 @@ class MainActivity : ComponentActivity() {
 
             Scaffold(
                 containerColor = Bg,
+
                 bottomBar = {
                     NavigationBar(
                         containerColor = Card
@@ -114,15 +162,18 @@ class MainActivity : ComponentActivity() {
 
                             NavigationBarItem(
                                 selected = tab == index,
+
                                 onClick = {
                                     tab = index
                                 },
+
                                 icon = {
                                     Icon(
                                         imageVector = icons[index],
                                         contentDescription = label
                                     )
                                 },
+
                                 label = {
                                     Text(label)
                                 }
@@ -130,6 +181,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
             ) { padding ->
 
                 Column(
@@ -137,8 +189,11 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .padding(padding)
                         .padding(18.dp),
+
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+
+                    // ENCABEZADO
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically
@@ -168,13 +223,15 @@ class MainActivity : ComponentActivity() {
                         ) {
 
                             Text(
-                                text = if (scripts.hasPermission()) {
+                                text = if (hasShizukuPermission()) {
                                     "Shizuku ✓"
                                 } else {
                                     "Shizuku •"
                                 },
+
                                 modifier = Modifier.padding(10.dp),
-                                color = if (scripts.hasPermission()) {
+
+                                color = if (hasShizukuPermission()) {
                                     Color(0xFF78D99A)
                                 } else {
                                     Color.LightGray
@@ -185,7 +242,8 @@ class MainActivity : ComponentActivity() {
 
                     when (tab) {
 
-                        // BIBLIOTECA
+                        // BIBLIOTECA DE JUEGOS
+
                         0 -> {
 
                             Row(
@@ -205,6 +263,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 ) {
+
                                     Icon(
                                         Icons.Default.Refresh,
                                         contentDescription = "Actualizar"
@@ -218,8 +277,8 @@ class MainActivity : ComponentActivity() {
                             )
 
                             LazyColumn(
-                                verticalArrangement = Arrangement.spacedBy(9.dp),
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier.weight(1f, fill = false),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
 
                                 items(
@@ -233,7 +292,9 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             Card
                                         },
+
                                         shape = RoundedCornerShape(16.dp),
+
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
@@ -275,11 +336,10 @@ class MainActivity : ComponentActivity() {
                                         onClick = {
                                             runAction(
                                                 script = "compile_game_aot.sh",
-                                                args = listOf(game.packageName),
-                                                onResult = { result ->
-                                                    output = result
-                                                }
-                                            )
+                                                args = listOf(game.packageName)
+                                            ) { result ->
+                                                output = result
+                                            }
                                         }
                                     ) {
                                         Text("Optimizar AOT")
@@ -289,11 +349,10 @@ class MainActivity : ComponentActivity() {
                                         onClick = {
                                             runAction(
                                                 script = "detect_graphics_driver.sh",
-                                                args = listOf(game.packageName),
-                                                onResult = { result ->
-                                                    output = result
-                                                }
-                                            )
+                                                args = listOf(game.packageName)
+                                            ) { result ->
+                                                output = result
+                                            }
                                         }
                                     ) {
                                         Text("Driver")
@@ -303,6 +362,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // SHIZUKU
+
                         1 -> {
 
                             Text(
@@ -328,12 +388,18 @@ class MainActivity : ComponentActivity() {
 
                             Button(
                                 onClick = {
-                                    scripts.requestPermission()
 
-                                    status = if (scripts.hasPermission()) {
-                                        "Permiso concedido."
-                                    } else {
-                                        "Solicitud enviada o Shizuku aún no está iniciado."
+                                    requestShizukuPermission()
+
+                                    status = when {
+                                        !Shizuku.pingBinder() ->
+                                            "Shizuku no está iniciado."
+
+                                        hasShizukuPermission() ->
+                                            "Permiso concedido."
+
+                                        else ->
+                                            "Solicitud de permiso enviada."
                                     }
                                 }
                             ) {
@@ -347,6 +413,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // PANEL FLOTANTE
+
                         2 -> {
 
                             Text(
@@ -361,7 +428,11 @@ class MainActivity : ComponentActivity() {
                             Button(
                                 onClick = {
 
-                                    if (!Settings.canDrawOverlays(this@MainActivity)) {
+                                    if (
+                                        !Settings.canDrawOverlays(
+                                            this@MainActivity
+                                        )
+                                    ) {
 
                                         val intent = Intent(
                                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -377,7 +448,9 @@ class MainActivity : ComponentActivity() {
                                             OverlayService::class.java
                                         )
 
-                                        if (android.os.Build.VERSION.SDK_INT >= 26) {
+                                        if (
+                                            android.os.Build.VERSION.SDK_INT >= 26
+                                        ) {
                                             startForegroundService(serviceIntent)
                                         } else {
                                             startService(serviceIntent)
@@ -386,6 +459,7 @@ class MainActivity : ComponentActivity() {
                                         status = "Panel flotante iniciado."
                                     }
                                 },
+
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Activar panel flotante")
@@ -402,8 +476,8 @@ class MainActivity : ComponentActivity() {
                                     )
 
                                     status = "Panel detenido."
-
                                 },
+
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Detener panel")
@@ -416,6 +490,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // HERRAMIENTAS
+
                         else -> {
 
                             Text(
@@ -461,12 +536,12 @@ class MainActivity : ComponentActivity() {
                                 onClick = {
                                     runAction(
                                         script = "apply_resolution.sh",
-                                        args = listOf(width, height),
-                                        onResult = { result ->
-                                            output = result
-                                        }
-                                    )
+                                        args = listOf(width, height)
+                                    ) { result ->
+                                        output = result
+                                    }
                                 },
+
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Aplicar resolución")
@@ -475,12 +550,12 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(
                                 onClick = {
                                     runAction(
-                                        script = "reset_resolution.sh",
-                                        onResult = { result ->
-                                            output = result
-                                        }
-                                    )
+                                        script = "reset_resolution.sh"
+                                    ) { result ->
+                                        output = result
+                                    }
                                 },
+
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Restaurar resolución/DPI")
@@ -489,18 +564,20 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(
                                 onClick = {
                                     runAction(
-                                        script = "get_display_info.sh",
-                                        onResult = { result ->
-                                            output = result
-                                        }
-                                    )
+                                        script = "get_display_info.sh"
+                                    ) { result ->
+                                        output = result
+                                    }
                                 },
+
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Consultar pantalla")
                             }
 
-                            HorizontalDivider(color = Color.DarkGray)
+                            HorizontalDivider(
+                                color = Color.DarkGray
+                            )
 
                             Text(
                                 text = "Rendimiento",
@@ -510,12 +587,12 @@ class MainActivity : ComponentActivity() {
                             Button(
                                 onClick = {
                                     runAction(
-                                        script = "trim_background_memory.sh",
-                                        onResult = { result ->
-                                            output = result
-                                        }
-                                    )
+                                        script = "trim_background_memory.sh"
+                                    ) { result ->
+                                        output = result
+                                    }
                                 },
+
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Solicitar liberación de memoria")
@@ -524,12 +601,12 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(
                                 onClick = {
                                     runAction(
-                                        script = "get_foreground_app.sh",
-                                        onResult = { result ->
-                                            output = result
-                                        }
-                                    )
+                                        script = "get_foreground_app.sh"
+                                    ) { result ->
+                                        output = result
+                                    }
                                 },
+
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Detectar app en primer plano")
@@ -547,23 +624,25 @@ class MainActivity : ComponentActivity() {
                                             args = listOf(
                                                 game.packageName,
                                                 "game"
-                                            ),
-                                            onResult = { result ->
-                                                output = result
-                                            }
-                                        )
+                                            )
+                                        ) { result ->
+                                            output = result
+                                        }
 
                                     } else {
 
                                         output = "Selecciona un juego en la pestaña Biblioteca."
                                     }
                                 },
+
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Preferir driver de juego seleccionado")
                             }
                         }
                     }
+
+                    // RESULTADO DE LAS OPERACIONES
 
                     if (output.isNotBlank()) {
 
@@ -611,19 +690,18 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 scanner.scanGames()
             }.onSuccess { result ->
+
                 onResult(result)
+
             }.onFailure { error ->
-                statusMessage(error)
+
+                Log.e(
+                    "GameBooster",
+                    "Error al escanear juegos",
+                    error
+                )
             }
         }
-    }
-
-    private fun statusMessage(error: Throwable) {
-        android.util.Log.e(
-            "GameBooster",
-            "Error al escanear juegos",
-            error
-        )
     }
 
     private fun runAction(
@@ -634,21 +712,29 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
 
-            val result = scripts.runScript(
-                script,
-                *args.toTypedArray()
-            )
+            try {
 
-            onResult(
-                result.fold(
-                    onSuccess = { value ->
-                        value
-                    },
-                    onFailure = { error ->
-                        "Error: ${error.message ?: "No se pudo ejecutar la acción."}"
+                val result = scripts.runScript(
+                    script,
+                    *args.toTypedArray()
+                )
+
+                onResult(
+                    if (result.isSuccess) {
+                        result.output
+                    } else {
+                        result.error.ifBlank {
+                            "No se pudo ejecutar la acción."
+                        }
                     }
                 )
-            )
+
+            } catch (error: Exception) {
+
+                onResult(
+                    "Error: ${error.message ?: "Error desconocido."}"
+                )
+            }
         }
     }
 }
