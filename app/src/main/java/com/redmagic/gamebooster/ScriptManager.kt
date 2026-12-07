@@ -1,123 +1,79 @@
 package com.redmagic.gamebooster
 
 import android.content.Context
-import android.content.pm.PackageManager
+import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.server.IShizukuService
 import rikka.shizuku.Shizuku
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
 
-class ScriptManager(
-    private val context: Context
-) {
+class ScriptManager(private val context: Context) {
 
-    companion object {
-
-        private const val REQUEST_CODE = 4107
-
-        @Volatile
-        private var permissionRequested = false
+    data class CommandResult(
+        val exitCode: Int,
+        val output: String,
+        val error: String
+    ) {
+        val isSuccess: Boolean get() = exitCode == 0
     }
 
-    fun hasPermission(): Boolean {
-
-        return Shizuku.pingBinder() &&
-            Shizuku.checkSelfPermission() ==
-            PackageManager.PERMISSION_GRANTED
-    }
-
-    fun requestPermission() {
-
-        if (!Shizuku.pingBinder()) {
-            return
-        }
-
-        if (
-            Shizuku.checkSelfPermission() !=
-            PackageManager.PERMISSION_GRANTED &&
-            !permissionRequested
-        ) {
-
-            permissionRequested = true
-
-            Shizuku.requestPermission(REQUEST_CODE)
+    private val scriptsDir: File by lazy {
+        File(context.filesDir, "scripts").apply {
+            if (!exists()) mkdirs()
         }
     }
 
-    suspend fun runScript(
-        scriptName: String,
-        vararg args: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-
-        runCatching {
-
-            require(
-                scriptName.matches(
-                    Regex("[a-zA-Z0-9_]+\\.sh")
-                )
-            ) {
-                "Nombre de script no válido."
-            }
-
-            check(Shizuku.pingBinder()) {
-                "Shizuku no está iniciado."
-            }
-
-            check(hasPermission()) {
-                "Concede el permiso de Shizuku primero."
-            }
-
-            val script = context.assets
-                .open("scripts/$scriptName")
-                .bufferedReader()
-                .use { it.readText() }
-
-            val command = arrayOf(
-                "sh",
-                "-c",
-                script,
-                "sh",
-                *args
-            )
-
-            val binder = checkNotNull(Shizuku.getBinder()) {
-                "No se pudo obtener el Binder de Shizuku."
-            }
-
-            val service = checkNotNull(
-                IShizukuService.Stub.asInterface(binder)
-            ) {
-                "No se pudo conectar con el servicio Shizuku."
-            }
-
-            val process = service.newProcess(
-                command,
-                null,
-                null
-            )
-
-            val stdout = process.inputStream
-                .bufferedReader()
-                .use { it.readText() }
-
-            val stderr = process.errorStream
-                .bufferedReader()
-                .use { it.readText() }
-
-            val exitCode = process.waitFor()
-
-            check(exitCode == 0) {
-
-                stderr.ifBlank {
-                    stdout
-                }.ifBlank {
-                    "El comando terminó con código $exitCode."
+    fun ensureScriptsExtracted() {
+        val assetManager = context.assets
+        val scriptFiles = assetManager.list("scripts") ?: return
+        for (fileName in scriptFiles) {
+            val outFile = File(scriptsDir, fileName)
+            assetManager.open("scripts/$fileName").use { input ->
+                outFile.outputStream().use { output ->
+                    input.copyTo(output)
                 }
             }
+            outFile.setExecutable(true)
+        }
+    }
 
-            stdout.ifBlank {
-                "Acción completada."
+    suspend fun runScript(scriptName: String, vararg args: String): CommandResult {
+        ensureScriptsExtracted()
+        val scriptFile = File(scriptsDir, scriptName)
+        if (!scriptFile.exists()) {
+            return CommandResult(-1, "", "Script no encontrado: $scriptName")
+        }
+        val escapedArgs = args.joinToString(" ") { "'${it.replace("'", "'\\''")}'" }
+        val fullCommand = "sh '${scriptFile.absolutePath}' $escapedArgs".trim()
+        return runShellCommand(fullCommand)
+    }
+
+    suspend fun runShellCommand(command: String): CommandResult = withContext(Dispatchers.IO) {
+        try {
+            val binder = Shizuku.getBinder()
+                ?: return@withContext CommandResult(-1, "", "Servicio Shizuku no disponible")
+
+            val service = IShizukuService.Stub.asInterface(binder)
+            val process = service.newProcess(arrayOf("sh", "-c", command), null, null)
+
+            val stdout = ParcelFileDescriptor.AutoCloseInputStream(process.inputStream).use { stream ->
+                BufferedReader(InputStreamReader(stream)).readText()
             }
+            val stderr = ParcelFileDescriptor.AutoCloseInputStream(process.errorStream).use { stream ->
+                BufferedReader(InputStreamReader(stream)).readText()
+            }
+            val exitCode = process.waitFor()
+
+            CommandResult(
+                exitCode = exitCode,
+                output = stdout.trim(),
+                error = stderr.trim()
+            )
+        } catch (e: Exception) {
+            CommandResult(-1, "", e.message ?: "Error desconocido ejecutando Shizuku")
         }
     }
 }
