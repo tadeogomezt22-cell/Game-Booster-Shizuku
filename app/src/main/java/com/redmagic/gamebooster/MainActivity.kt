@@ -8,14 +8,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,163 +34,550 @@ private val Card = Color(0xFF1C1C24)
 private val Accent = Color(0xFFB56CFF)
 
 class MainActivity : ComponentActivity() {
+
     private lateinit var scripts: ScriptManager
     private lateinit var scanner: GameScannerRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         scripts = ScriptManager(this)
         scanner = GameScannerRepository(this)
-        setContent { GameBoosterApp() }
+
+        setContent {
+            GameBoosterApp()
+        }
     }
 
     @Composable
     private fun GameBoosterApp() {
+
         var games by remember { mutableStateOf(emptyList<GameInfo>()) }
         var selected by remember { mutableStateOf<GameInfo?>(null) }
-        var status by remember { mutableStateOf("Conecta Shizuku para habilitar las acciones avanzadas.") }
-        var tab by remember { mutableStateOf(0) }
+        var status by remember { mutableStateOf("") }
         var output by remember { mutableStateOf("") }
+
+        var tab by remember { mutableIntStateOf(0) }
+
         var width by remember { mutableStateOf("1080") }
         var height by remember { mutableStateOf("2400") }
-        val overlayPermission = rememberLauncherForActivityResult(
-            ActivityResultContracts.StartActivityForResult()
-        ) { }
-        val refreshGames: () -> Unit = {
-            lifecycleScope.launch { games = scanner.scanGames() }
-        }
-        LaunchedEffect(Unit) { refreshGames() }
 
-        MaterialTheme(colorScheme = darkColorScheme(
-            primary = Accent, background = Bg, surface = Card,
-            onBackground = Color.White, onSurface = Color.White
-        )) {
-            Scaffold(containerColor = Bg, bottomBar = {
-                NavigationBar(containerColor = Card) {
-                    listOf("Juegos", "Shizuku", "Panel", "Herramientas").forEachIndexed { index, label ->
-                        NavigationBarItem(
-                            selected = tab == index,
-                            onClick = { tab = index },
-                            icon = {
-                                Icon(
-                                    when (index) {
-                                        0 -> Icons.Default.SportsEsports
-                                        1 -> Icons.Default.Security
-                                        2 -> Icons.Default.Dashboard
-                                        else -> Icons.Default.Tune
-                                    }, contentDescription = label
-                                )
-                            },
-                            label = { Text(label) }
+        val overlayPermissionLauncher =
+            rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) {
+                status = if (Settings.canDrawOverlays(this@MainActivity)) {
+                    "Permiso de superposición concedido."
+                } else {
+                    "El permiso de superposición sigue desactivado."
+                }
+            }
+
+        LaunchedEffect(Unit) {
+            refreshGames { result ->
+                games = result
+            }
+        }
+
+        MaterialTheme(
+            colorScheme = darkColorScheme(
+                primary = Accent,
+                background = Bg,
+                surface = Card,
+                onBackground = Color.White,
+                onSurface = Color.White
+            )
+        ) {
+
+            Scaffold(
+                containerColor = Bg,
+                bottomBar = {
+                    NavigationBar(
+                        containerColor = Card
+                    ) {
+
+                        val labels = listOf(
+                            "Juegos",
+                            "Shizuku",
+                            "Panel",
+                            "Herramientas"
                         )
+
+                        val icons = listOf(
+                            Icons.Default.SportsEsports,
+                            Icons.Default.Security,
+                            Icons.Default.Dashboard,
+                            Icons.Default.Tune
+                        )
+
+                        labels.forEachIndexed { index, label ->
+
+                            NavigationBarItem(
+                                selected = tab == index,
+                                onClick = {
+                                    tab = index
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = icons[index],
+                                        contentDescription = label
+                                    )
+                                },
+                                label = {
+                                    Text(label)
+                                }
+                            )
+                        }
                     }
                 }
-            }) { padding ->
+            ) { padding ->
+
                 Column(
-                    Modifier.fillMaxSize().padding(padding).padding(18.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("GAME BOOSTER", color = Accent, style = MaterialTheme.typography.labelMedium)
-                            Text("Control Center", color = Color.White, style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+
+                        Column(
+                            modifier = Modifier.weight(1f)
+                        ) {
+
+                            Text(
+                                text = "GAME BOOSTER",
+                                color = Accent,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+
+                            Text(
+                                text = "Control Center",
+                                color = Color.White,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                        Surface(color = Card, shape = RoundedCornerShape(14.dp)) {
-                            Text(if (scripts.hasPermission()) "Shizuku ✓" else "Shizuku •", modifier = Modifier.padding(10.dp),
-                                color = if (scripts.hasPermission()) Color(0xFF78D99A) else Color.LightGray)
+
+                        Surface(
+                            color = Card,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+
+                            Text(
+                                text = if (scripts.hasPermission()) {
+                                    "Shizuku ✓"
+                                } else {
+                                    "Shizuku •"
+                                },
+                                modifier = Modifier.padding(10.dp),
+                                color = if (scripts.hasPermission()) {
+                                    Color(0xFF78D99A)
+                                } else {
+                                    Color.LightGray
+                                }
+                            )
                         }
                     }
+
                     when (tab) {
+
+                        // BIBLIOTECA
                         0 -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Biblioteca de juegos", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                                IconButton(onClick = refreshGames) { Icon(Icons.Default.Refresh, "Actualizar") }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+
+                                Text(
+                                    text = "Biblioteca de juegos",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+
+                                IconButton(
+                                    onClick = {
+                                        refreshGames { result ->
+                                            games = result
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Refresh,
+                                        contentDescription = "Actualizar"
+                                    )
+                                }
                             }
-                            Text("Selecciona un juego para ver sus opciones.", color = Color.LightGray)
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                items(games) { game ->
+
+                            Text(
+                                text = "Selecciona un juego para ver sus opciones.",
+                                color = Color.LightGray
+                            )
+
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(9.dp),
+                                modifier = Modifier.weight(1f, fill = false)
+                            ) {
+
+                                items(
+                                    items = games,
+                                    key = { it.packageName }
+                                ) { game ->
+
                                     Surface(
-                                        color = if (selected == game) Color(0xFF352344) else Card,
+                                        color = if (selected == game) {
+                                            Color(0xFF352344)
+                                        } else {
+                                            Card
+                                        },
                                         shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.fillMaxWidth().clickable { selected = game }
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                selected = game
+                                            }
                                     ) {
-                                        Column(Modifier.padding(15.dp)) {
-                                            Text(game.label, fontWeight = FontWeight.SemiBold)
-                                            Text(game.packageName, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+
+                                        Column(
+                                            modifier = Modifier.padding(15.dp)
+                                        ) {
+
+                                            Text(
+                                                text = game.label,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+
+                                            Text(
+                                                text = game.packageName,
+                                                color = Color.LightGray,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
                                         }
                                     }
                                 }
                             }
+
                             selected?.let { game ->
-                                Text("Seleccionado: ${game.label}", color = Accent)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { runAction("compile_game_aot.sh", game.packageName) { output = it } { output = it } }) { Text("Optimizar AOT") }
-                                    OutlinedButton(onClick = { runAction("detect_graphics_driver.sh", game.packageName) { output = it } { output = it } }) { Text("Driver") }
+
+                                Text(
+                                    text = "Seleccionado: ${game.label}",
+                                    color = Accent
+                                )
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+
+                                    Button(
+                                        onClick = {
+                                            runAction(
+                                                script = "compile_game_aot.sh",
+                                                args = listOf(game.packageName),
+                                                onResult = { result ->
+                                                    output = result
+                                                }
+                                            )
+                                        }
+                                    ) {
+                                        Text("Optimizar AOT")
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            runAction(
+                                                script = "detect_graphics_driver.sh",
+                                                args = listOf(game.packageName),
+                                                onResult = { result ->
+                                                    output = result
+                                                }
+                                            )
+                                        }
+                                    ) {
+                                        Text("Driver")
+                                    }
                                 }
                             }
                         }
+
+                        // SHIZUKU
                         1 -> {
-                            Text("Guía móvil de Shizuku", style = MaterialTheme.typography.titleLarge)
-                            InfoCard("1. Instala Shizuku desde su fuente oficial y ábrelo.")
-                            InfoCard("2. Inicia el servicio mediante depuración inalámbrica o conexión ADB desde un ordenador.")
-                            InfoCard("3. Regresa aquí y concede el permiso cuando Shizuku lo solicite.")
-                            InfoCard("4. El permiso puede perderse al reiniciar el teléfono; vuelve a iniciar Shizuku.")
-                            Button(onClick = { scripts.requestPermission(); status = if (scripts.hasPermission()) "Permiso concedido." else "Solicitud enviada o Shizuku aún no está iniciado." }) {
+
+                            Text(
+                                text = "Guía móvil de Shizuku",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+
+                            InfoCard(
+                                "1. Instala Shizuku desde su fuente oficial y ábrelo."
+                            )
+
+                            InfoCard(
+                                "2. Inicia el servicio mediante depuración inalámbrica o ADB."
+                            )
+
+                            InfoCard(
+                                "3. Regresa aquí y concede el permiso cuando Shizuku lo solicite."
+                            )
+
+                            InfoCard(
+                                "4. Si reinicias el teléfono, puede ser necesario iniciar Shizuku nuevamente."
+                            )
+
+                            Button(
+                                onClick = {
+                                    scripts.requestPermission()
+
+                                    status = if (scripts.hasPermission()) {
+                                        "Permiso concedido."
+                                    } else {
+                                        "Solicitud enviada o Shizuku aún no está iniciado."
+                                    }
+                                }
+                            ) {
                                 Text("Solicitar permiso Shizuku")
                             }
-                            Text(status, color = Color.LightGray)
+
+                            Text(
+                                text = status,
+                                color = Color.LightGray
+                            )
                         }
+
+                        // PANEL FLOTANTE
                         2 -> {
-                            Text("Panel flotante", style = MaterialTheme.typography.titleLarge)
-                            InfoCard("Activa la burbuja sobre otras aplicaciones. El panel es independiente de la biblioteca.")
-                            Button(onClick = {
-                                if (!Settings.canDrawOverlays(this@MainActivity)) {
-                                    overlayPermission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:$packageName")))
-                                } else {
-                                    startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Activar panel flotante") }
-                            OutlinedButton(onClick = {
-                                stopService(Intent(this@MainActivity, OverlayService::class.java))
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Detener panel") }
-                            Text("El servicio muestra un panel compacto y una notificación persistente.", color = Color.LightGray)
-                        }
-                        else -> {
-                            Text("Herramientas", style = MaterialTheme.typography.titleLarge)
-                            Text("Resolución y pantalla", color = Accent)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(width, { width = it.filter(Char::isDigit) }, label = { Text("Ancho") }, modifier = Modifier.weight(1f))
-                                OutlinedTextField(height, { height = it.filter(Char::isDigit) }, label = { Text("Alto") }, modifier = Modifier.weight(1f))
+
+                            Text(
+                                text = "Panel flotante",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+
+                            InfoCard(
+                                "Activa el permiso para mostrar la burbuja sobre otras aplicaciones."
+                            )
+
+                            Button(
+                                onClick = {
+
+                                    if (!Settings.canDrawOverlays(this@MainActivity)) {
+
+                                        val intent = Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:$packageName")
+                                        )
+
+                                        overlayPermissionLauncher.launch(intent)
+
+                                    } else {
+
+                                        val serviceIntent = Intent(
+                                            this@MainActivity,
+                                            OverlayService::class.java
+                                        )
+
+                                        if (android.os.Build.VERSION.SDK_INT >= 26) {
+                                            startForegroundService(serviceIntent)
+                                        } else {
+                                            startService(serviceIntent)
+                                        }
+
+                                        status = "Panel flotante iniciado."
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Activar panel flotante")
                             }
-                            Button(onClick = { runAction("apply_resolution.sh", width, height) { output = it } { output = it } }, modifier = Modifier.fillMaxWidth()) {
+
+                            OutlinedButton(
+                                onClick = {
+
+                                    stopService(
+                                        Intent(
+                                            this@MainActivity,
+                                            OverlayService::class.java
+                                        )
+                                    )
+
+                                    status = "Panel detenido."
+
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Detener panel")
+                            }
+
+                            Text(
+                                text = status,
+                                color = Color.LightGray
+                            )
+                        }
+
+                        // HERRAMIENTAS
+                        else -> {
+
+                            Text(
+                                text = "Herramientas",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+
+                            Text(
+                                text = "Resolución y pantalla",
+                                color = Accent
+                            )
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+
+                                OutlinedTextField(
+                                    value = width,
+                                    onValueChange = {
+                                        width = it.filter(Char::isDigit)
+                                    },
+                                    label = {
+                                        Text("Ancho")
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+
+                                OutlinedTextField(
+                                    value = height,
+                                    onValueChange = {
+                                        height = it.filter(Char::isDigit)
+                                    },
+                                    label = {
+                                        Text("Alto")
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    runAction(
+                                        script = "apply_resolution.sh",
+                                        args = listOf(width, height),
+                                        onResult = { result ->
+                                            output = result
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text("Aplicar resolución")
                             }
-                            OutlinedButton(onClick = { runAction("reset_resolution.sh") { output = it } { output = it } }, modifier = Modifier.fillMaxWidth()) {
+
+                            OutlinedButton(
+                                onClick = {
+                                    runAction(
+                                        script = "reset_resolution.sh",
+                                        onResult = { result ->
+                                            output = result
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text("Restaurar resolución/DPI")
                             }
-                            OutlinedButton(onClick = { runAction("get_display_info.sh") { output = it } { output = it } }, modifier = Modifier.fillMaxWidth()) {
+
+                            OutlinedButton(
+                                onClick = {
+                                    runAction(
+                                        script = "get_display_info.sh",
+                                        onResult = { result ->
+                                            output = result
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text("Consultar pantalla")
                             }
-                            Divider(color = Color.DarkGray)
-                            Text("Rendimiento", color = Accent)
-                            Button(onClick = { runAction("trim_background_memory.sh") { output = it } { output = it } }, modifier = Modifier.fillMaxWidth()) {
+
+                            HorizontalDivider(color = Color.DarkGray)
+
+                            Text(
+                                text = "Rendimiento",
+                                color = Accent
+                            )
+
+                            Button(
+                                onClick = {
+                                    runAction(
+                                        script = "trim_background_memory.sh",
+                                        onResult = { result ->
+                                            output = result
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text("Solicitar liberación de memoria")
                             }
-                            OutlinedButton(onClick = { runAction("get_foreground_app.sh") { output = it } { output = it } }, modifier = Modifier.fillMaxWidth()) {
+
+                            OutlinedButton(
+                                onClick = {
+                                    runAction(
+                                        script = "get_foreground_app.sh",
+                                        onResult = { result ->
+                                            output = result
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text("Detectar app en primer plano")
                             }
-                            OutlinedButton(onClick = {
-                                val game = selected
-                                if (game != null) runAction("apply_graphics_driver.sh", game.packageName, "game") { output = it } { output = it }
-                                else output = "Selecciona un juego en la pestaña Biblioteca."
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Preferir driver de juego seleccionado") }
+
+                            OutlinedButton(
+                                onClick = {
+
+                                    val game = selected
+
+                                    if (game != null) {
+
+                                        runAction(
+                                            script = "apply_graphics_driver.sh",
+                                            args = listOf(
+                                                game.packageName,
+                                                "game"
+                                            ),
+                                            onResult = { result ->
+                                                output = result
+                                            }
+                                        )
+
+                                    } else {
+
+                                        output = "Selecciona un juego en la pestaña Biblioteca."
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Preferir driver de juego seleccionado")
+                            }
                         }
                     }
+
                     if (output.isNotBlank()) {
-                        Surface(color = Card, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Text(output, modifier = Modifier.padding(12.dp), color = Color(0xFFD7D1E0))
+
+                        Surface(
+                            color = Card,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+
+                            Text(
+                                text = output,
+                                modifier = Modifier.padding(12.dp),
+                                color = Color(0xFFD7D1E0)
+                            )
                         }
                     }
                 }
@@ -197,18 +587,68 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun InfoCard(message: String) {
-        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Text(message, modifier = Modifier.padding(14.dp), color = Color.White)
+
+        Surface(
+            color = Card,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+
+            Text(
+                text = message,
+                modifier = Modifier.padding(14.dp),
+                color = Color.White
+            )
         }
     }
 
-    private fun runAction(script: String, vararg args: String, onResult: (String) -> Unit) {
+    private fun refreshGames(
+        onResult: (List<GameInfo>) -> Unit
+    ) {
+
         lifecycleScope.launch {
-            val result = scripts.runScript(script, *args)
-            onResult(result.fold(
-                onSuccess = { it },
-                onFailure = { "Error: ${it.message ?: "No se pudo ejecutar la acción."}" }
-            ))
+
+            runCatching {
+                scanner.scanGames()
+            }.onSuccess { result ->
+                onResult(result)
+            }.onFailure { error ->
+                statusMessage(error)
+            }
+        }
+    }
+
+    private fun statusMessage(error: Throwable) {
+        android.util.Log.e(
+            "GameBooster",
+            "Error al escanear juegos",
+            error
+        )
+    }
+
+    private fun runAction(
+        script: String,
+        args: List<String> = emptyList(),
+        onResult: (String) -> Unit
+    ) {
+
+        lifecycleScope.launch {
+
+            val result = scripts.runScript(
+                script,
+                *args.toTypedArray()
+            )
+
+            onResult(
+                result.fold(
+                    onSuccess = { value ->
+                        value
+                    },
+                    onFailure = { error ->
+                        "Error: ${error.message ?: "No se pudo ejecutar la acción."}"
+                    }
+                )
+            )
         }
     }
 }
